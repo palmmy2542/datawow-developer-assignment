@@ -18,13 +18,18 @@ cp .env.example .env   # then edit .env and set ADMIN_PASSWORD
 docker compose up --build
 ```
 
-This starts three containers:
+This starts the stack. **Access the app through Nginx** (the local CDN
+simulation entry point):
 
-| Service  | URL                      |
-| -------- | ------------------------ |
-| frontend | http://localhost:3000    |
-| backend  | http://localhost:3001    |
-| postgres | localhost:5432           |
+| Service  | URL (host)               | Notes                                   |
+| -------- | ------------------------ | --------------------------------------- |
+| nginx    | http://localhost:8080    | Browser entry point; caches `/_next/static/*` |
+| frontend | (internal only)          | Reached via Nginx; not published to host |
+| backend  | http://localhost:3001    | Published for direct API debugging        |
+| postgres | localhost:5432           |                                         |
+
+See [`docs/CDN.md`](docs/CDN.md) for the full CDN-simulation write-up (cached
+vs. bypassed paths, verifying `X-Cache: HIT/MISS`, clearing the cache).
 
 On first boot the backend container runs `prisma migrate deploy` and then
 seeds one fixed admin account:
@@ -141,6 +146,15 @@ JSON, ready for a log aggregator. Example (one request, two log lines):
 {"traceId":"1f0e...","context":"AuthService","email":"a@test.com","msg":"auth.login.invalidCredentials"}
 {"traceId":"1f0e...","context":"HttpExceptionFilter","method":"POST","url":"/auth/login","status":401,"msg":"Invalid credentials"}
 ```
+
+**Local CDN simulation.** The Docker stack puts Nginx (`nginx:1.27`) in front
+of the app as a reverse proxy + edge cache on `http://localhost:8080`. It caches
+only Next.js static assets (`/_next/static/*`, GET/HEAD, 1h TTL) and exposes the
+result via an `X-Cache: HIT|MISS|BYPASS` header. API requests (`/api/*`) are
+reverse-proxied to the backend (prefix stripped) and are **never** cached — the
+Redis application cache (e.g. for `GET /concerts`) is intentionally left intact.
+This is a local demonstration of an edge layer, not a production CDN. Full
+details: [`docs/CDN.md`](docs/CDN.md).
 
 **Prisma 7 note.** This project uses Prisma's newer `prisma-client`
 generator with the `pg` driver adapter (`@prisma/adapter-pg`) rather than the
