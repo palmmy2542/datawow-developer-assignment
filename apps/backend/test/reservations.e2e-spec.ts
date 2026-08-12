@@ -135,6 +135,76 @@ describe('Reservations concurrency (e2e, real Postgres)', () => {
     expect(second.status).toBe(400);
   });
 
+  it('allows the same user to reserve again after cancelling', async () => {
+    const concert = await prisma.concert.create({
+      data: {
+        name: `Re-reservation Test ${runId}`,
+        description: 'e2e cancel and reserve again check',
+        totalSeats: 1,
+      },
+    });
+
+    const email = `e2e-rereserve-${runId}@test.com`;
+
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email, password: 'password123' });
+
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password: 'password123' });
+
+    const token = login.body.accessToken as string;
+
+    // First reservation
+    const first = await request(app.getHttpServer())
+      .post('/reservations')
+      .set('authorization', `Bearer ${token}`)
+      .send({ concertId: concert.id });
+
+    expect(first.status).toBe(201);
+
+    const firstReservationId = first.body.id as string;
+
+    let currentConcert = await prisma.concert.findUniqueOrThrow({
+      where: { id: concert.id },
+    });
+
+    expect(currentConcert.reservedSeats).toBe(1);
+
+    // Cancel the first reservation
+    const cancelled = await request(app.getHttpServer())
+      .delete(`/reservations/${firstReservationId}`)
+      .set('authorization', `Bearer ${token}`);
+
+    expect(cancelled.status).toBe(204);
+
+    currentConcert = await prisma.concert.findUniqueOrThrow({
+      where: { id: concert.id },
+    });
+
+    expect(currentConcert.reservedSeats).toBe(0);
+
+    // Reserve the same concert again
+    const second = await request(app.getHttpServer())
+      .post('/reservations')
+      .set('authorization', `Bearer ${token}`)
+      .send({ concertId: concert.id });
+
+    expect(second.status).toBe(201);
+
+    const secondReservationId = second.body.id as string;
+
+    // It must create a new reservation, not reuse the cancelled one.
+    expect(secondReservationId).not.toBe(firstReservationId);
+
+    currentConcert = await prisma.concert.findUniqueOrThrow({
+      where: { id: concert.id },
+    });
+
+    expect(currentConcert.reservedSeats).toBe(1);
+  }, 30000);
+
   it('never double-frees a seat under concurrent cancel attempts on the same reservation', async () => {
     const concert = await prisma.concert.create({
       data: {
