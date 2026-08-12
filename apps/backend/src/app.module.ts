@@ -4,10 +4,16 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
+import { ConcertsModule } from './concerts/concerts.module';
 import { loggerConfig } from './common/logger.config';
 
 @Module({
-  imports: [LoggerModule.forRoot(loggerConfig), PrismaModule, AuthModule],
+  imports: [
+    LoggerModule.forRoot(loggerConfig),
+    PrismaModule,
+    AuthModule,
+    ConcertsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
