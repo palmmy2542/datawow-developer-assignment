@@ -221,20 +221,79 @@ that's the actual property under test.)
 
 ### Performance Optimization
 
-- `GET /concerts` is read-heavy → add a short-TTL cache using Redis or in-memory cache.
-- Invalidate the cache when concerts are created/deleted.
-- Cached seat counts may be slightly stale, but reservations always validate capacity atomically in PostgreSQL.
-- As data grows → add pagination and optimize queries/indexes.
-- Serve static assets through a CDN.
+The right tool depends on where the bottleneck actually is — applying a
+technique before its inflection point is wasted complexity. The progression, in
+rough order of when each pays off:
+
+1. **Database indexes first.** Cheapest, highest-leverage win. This project
+   indexes `Concert.createdAt` (list ordering), `Reservation.userId` and
+   `Reservation.concertId` (history lookups by user / by concert). This matters
+   the moment any table grows past a few thousand rows; without indexes every
+   list/history query degrades to a sequential scan.
+2. **Query optimization.** Before reaching for infrastructure, remove N+1s and
+   avoid fetching unused columns. Here `findMine`/`findAll` use `include` (a
+   single join), not per-row lookups, and the admin view `select`s only
+   `{ id, email }` from `User` rather than the whole row.
+3. **Application caching (Redis, cache-aside).** Worth it once a read-heavy
+   endpoint (`GET /concerts`) starts dominating load. This project does exactly
+   that — short-TTL entries, invalidated on any concert/reservation mutation.
+   Cached `reservedSeats` is display-only, so a stale count can never oversell:
+   the reservation endpoint always re-checks capacity atomically in Postgres.
+   Caching earlier than this is premature — Postgres + indexes already serve a
+   small dataset in single-digit milliseconds.
+4. **CDN for static assets.** Once users are geographically distributed, a CDN
+   cuts TTFB for `/_next/static/*` and images. This project simulates that with
+   Nginx (see Local CDN simulation above) — the point where it matters is when
+   your edge is far from your origin, not when traffic is low and local.
+5. **Horizontal scaling.** Last resort, after the above are exhausted. The app
+   is stateless (JWT + Postgres as shared state), so it scales horizontally
+   without code changes; add pagination before scaling, or each instance still
+   returns unbounded result sets.
 
 ### Concurrency Control
 
-- Use an **atomic conditional UPDATE** in PostgreSQL to prevent overbooking.
-- PostgreSQL serializes concurrent updates on the same row.
-- No Redis lock or message queue is necessary at this scale.
-- With 1,000 concurrent users and 10 available seats → at most 10 reservations succeed.
-- Enforce **`(userId, concertId)` unique constraint** to prevent duplicate reservations.
-- Guarantees:
-  - No overbooking
-  - No negative seats
-  - One reservation per user per concert
+The invariant: with 1,000 concurrent users and 10 available seats, at most 10
+reservations succeed. The implementation guarantees this with **two
+complementary database-level mechanisms**, neither of which trusts application
+logic:
+
+1. **Atomic conditional UPDATE for capacity** (prevents overbooking). The seat
+   increment is a single statement inside the reservation transaction:
+
+   ```sql
+   UPDATE "Concert" SET "reservedSeats" = "reservedSeats" + 1
+   WHERE id = $1 AND "reservedSeats" < "totalSeats"
+   ```
+
+   PostgreSQL takes an exclusive row lock on the `Concert` row, so concurrent
+   transactions **serialize on that row**: each one re-evaluates the `WHERE`
+   against the value committed by the prior transaction. The 11th transaction
+   observes `reservedSeats = 10`, fails `10 < 10`, updates 0 rows, and the
+   service returns 400. No `SELECT ... FOR UPDATE` or application-level lock is
+   needed — the conditional `UPDATE` *is* the lock. This is an instance of
+   optimistic concurrency done right: the guard and the mutation are one
+   statement, so there's no read-modify-write window to race in.
+
+2. **Partial unique index for one-seat-per-user** (prevents duplicates). A
+   database constraint, not an application check:
+
+   ```sql
+   UNIQUE ("userId", "concertId") WHERE "cancelledAt" IS NULL
+   ```
+
+   The `WHERE cancelledAt IS NULL` is essential: a *cancelled* reservation must
+   not block re-booking the same concert, so only active reservations are
+   covered. If two concurrent requests for the same user+concert both pass the
+   capacity UPDATE, the second INSERT hits this index and raises `P2002`; that
+   error rolls the whole transaction back (including the seat increment), so a
+   failed duplicate can never leak an incremented seat count.
+
+Cancellation is symmetric: an atomic conditional UPDATE on `cancelledAt`
+(`WHERE cancelledAt IS NULL`) ensures only one concurrent cancel wins, so a seat
+is never double-freed.
+
+No Redis lock or message queue is necessary at this scale — Postgres' row-level
+locking is sufficient, and adding one would be distributed-systems complexity
+for a problem a single conditional statement already solves. The e2e suite
+proves all three properties (no overbooking at 1000→10, duplicate rejection,
+no double-free at 50 concurrent cancels).

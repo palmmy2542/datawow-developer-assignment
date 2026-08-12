@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -36,7 +37,10 @@ export class ReservationsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.reservationsService.cancel(user.sub, id);
   }
 }
