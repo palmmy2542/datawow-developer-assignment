@@ -45,6 +45,12 @@ password: <your ADMIN_PASSWORD>
 (Override the email too with an `ADMIN_EMAIL` env var on the `backend`
 service if you want.)
 
+> **Changing `ADMIN_PASSWORD` later has no effect on an existing database.**
+> The seed uses `upsert({ update: {} })` so it only creates the admin on first
+> run; on a database that already has the admin row the password is left
+> untouched. To rotate the admin password against a persisted Postgres volume,
+> drop/recreate the admin row (or wipe the volume) and re-seed.
+
 Everyone else signs up as a regular user through the app itself — there is no
 public way to create an admin account, by design (see Architecture below).
 
