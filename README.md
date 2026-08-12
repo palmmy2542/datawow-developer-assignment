@@ -6,7 +6,6 @@ overbooks a show.
 
 - Frontend: `apps/frontend` — Next.js (App Router) + Tailwind CSS v4
 - Backend: `apps/backend` — NestJS + Prisma (Postgres)
-- Docs: `docs/PRD.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/TASKS.md`
 
 ## Setup
 
@@ -24,15 +23,12 @@ tokens) are required — `docker compose up` refuses to start without them.
 This starts the stack. **Access the app through Nginx** (the local CDN
 simulation entry point):
 
-| Service  | URL (host)               | Notes                                   |
-| -------- | ------------------------ | --------------------------------------- |
-| nginx    | http://localhost:8080    | Browser entry point; caches `/_next/static/*` |
-| frontend | (internal only)          | Reached via Nginx; not published to host |
-| backend  | http://localhost:3001    | Published for direct API debugging        |
-| postgres | localhost:5432           |                                         |
-
-See [`docs/CDN.md`](docs/CDN.md) for the full CDN-simulation write-up (cached
-vs. bypassed paths, verifying `X-Cache: HIT/MISS`, clearing the cache).
+| Service  | URL (host)            | Notes                                         |
+| -------- | --------------------- | --------------------------------------------- |
+| nginx    | http://localhost:8080 | Browser entry point; caches `/_next/static/*` |
+| frontend | (internal only)       | Reached via Nginx; not published to host      |
+| backend  | http://localhost:3001 | Published for direct API debugging            |
+| postgres | localhost:5432        |                                               |
 
 On first boot the backend container runs `prisma migrate deploy` and then
 seeds one fixed admin account:
@@ -130,7 +126,7 @@ the concert was full and the transaction aborts with a 400. No
 logic, and again at the database level via a partial unique index —
 `UNIQUE (userId, concertId) WHERE cancelledAt IS NULL` (hand-written in the
 migration; Prisma's schema DSL can't express a partial index). "Partial"
-matters here: a *cancelled* reservation must not block re-reserving the same
+matters here: a _cancelled_ reservation must not block re-reserving the same
 concert, so only active reservations are covered by the constraint.
 
 **Cancellation is a soft delete** (`cancelledAt` timestamp, row kept) so the
@@ -162,8 +158,7 @@ only Next.js static assets (`/_next/static/*`, GET/HEAD, 1h TTL) and exposes the
 result via an `X-Cache: HIT|MISS|BYPASS` header. API requests (`/api/*`) are
 reverse-proxied to the backend (prefix stripped) and are **never** cached — the
 Redis application cache (e.g. for `GET /concerts`) is intentionally left intact.
-This is a local demonstration of an edge layer, not a production CDN. Full
-details: [`docs/CDN.md`](docs/CDN.md).
+This is a local demonstration of an edge layer, not a production CDN.
 
 **Prisma 7 note.** This project uses Prisma's newer `prisma-client`
 generator with the `pg` driver adapter (`@prisma/adapter-pg`) rather than the
@@ -182,7 +177,7 @@ validation), `nestjs-pino` + `pino-http` (structured/traceable logging,
 
 **Frontend:** Next.js, React, Tailwind CSS v4. No extra runtime
 dependencies — no form library, no state-management library, no UI kit; the
-app's scope doesn't need them (see `docs/PRD.md` for the reasoning).
+app's scope doesn't need them.
 
 ## Tests
 
@@ -191,6 +186,15 @@ cd apps/backend
 
 npm test        # unit tests (mocked Prisma) — auth, concerts, reservations
 npm run test:e2e   # integration tests against a real Postgres instance
+```
+
+**Frontend** (`apps/frontend`, Vitest + Testing Library / jsdom):
+
+```bash
+cd apps/frontend
+
+npm test           # run tests once (vitest run)
+npm run test:watch # watch mode
 ```
 
 `test:e2e` requires Postgres to be reachable (`docker compose up -d postgres`
@@ -213,31 +217,24 @@ that's the actual property under test.)
   `/concerts` (Reserve vs. Cancel button). Revisit if a full history view is
   wanted later.
 
-## Bonus: theory questions
+## Bonus: Theory Questions
 
-**Performance optimization for a read-heavy concert list.**
-`GET /concerts` is the hottest endpoint (every user hits it, admins write to
-it rarely) — an index on `Concert.createdAt` already backs its `ORDER BY`, so
-the next lever is caching that specific response: a
-short-TTL cache (a few seconds, in Redis or even in-process) in front of
-`ConcertsService.findAll()`, invalidated on concert create/delete. Because
-seat counts change on every reservation, the TTL has to stay short enough
-that a stale "1 seat left" shown to a user is rare and harmless — the
-reservation endpoint itself doesn't trust that cached number, it re-checks
-capacity atomically in the database regardless of what the list page showed.
-Beyond caching: paginate the concert list once it grows past a page or two,
-and serve the frontend's static assets from a CDN in front of Next.js.
+### Performance Optimization
 
-**Concurrency control for reservations.** This is the core mechanic of the
-app, implemented (not just described) as the atomic conditional `UPDATE`
-above. The key property: Postgres serializes concurrent `UPDATE`s to the
-same row internally, so "check remaining seats, then write" never has to
-happen as two separate round trips from the app — it's one statement, so
-there's no window for two requests to both read "1 seat left" and both
-succeed. This scales better than `SELECT ... FOR UPDATE` (no held row lock
-across a multi-statement transaction, no deadlock risk between concurrent
-reservations on different concerts) and needs no external coordination
-(Redis lock, queue) for a domain this size. The one-seat-per-user rule is
-enforced the same way — as a database constraint, not just an application
-check — so it holds even if the application-level check has a bug or two
-requests race past it simultaneously.
+- `GET /concerts` is read-heavy → add a short-TTL cache using Redis or in-memory cache.
+- Invalidate the cache when concerts are created/deleted.
+- Cached seat counts may be slightly stale, but reservations always validate capacity atomically in PostgreSQL.
+- As data grows → add pagination and optimize queries/indexes.
+- Serve static assets through a CDN.
+
+### Concurrency Control
+
+- Use an **atomic conditional UPDATE** in PostgreSQL to prevent overbooking.
+- PostgreSQL serializes concurrent updates on the same row.
+- No Redis lock or message queue is necessary at this scale.
+- With 1,000 concurrent users and 10 available seats → at most 10 reservations succeed.
+- Enforce **`(userId, concertId)` unique constraint** to prevent duplicate reservations.
+- Guarantees:
+  - No overbooking
+  - No negative seats
+  - One reservation per user per concert

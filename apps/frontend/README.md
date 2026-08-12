@@ -12,4 +12,3 @@ Quick reference:
   (`lib/api.ts`), session context (`lib/auth.tsx`)
 - Scripts: `npm run dev` (development server); run via `docker compose` from the
   repo root for the full stack — see the root README
-- Design docs: [`docs/`](../../docs) (`PRD.md`, `IMPLEMENTATION_PLAN.md`)
