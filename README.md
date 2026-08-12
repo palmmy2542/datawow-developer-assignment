@@ -10,9 +10,11 @@ overbooks a show.
 
 ## Setup
 
-Requires Docker and Docker Compose. From the repo root:
+Requires Docker and Docker Compose. From the repo root, set an admin password
+(there is no default — the backend refuses to seed without one):
 
 ```bash
+cp .env.example .env   # then edit .env and set ADMIN_PASSWORD
 docker compose up --build
 ```
 
@@ -29,11 +31,11 @@ seeds one fixed admin account:
 
 ```
 email:    admin@example.com
-password: Admin123!
+password: <your ADMIN_PASSWORD>
 ```
 
-(Override with `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars on the `backend`
-service before first boot if you want different seeded credentials.)
+(Override the email too with an `ADMIN_EMAIL` env var on the `backend`
+service if you want.)
 
 Everyone else signs up as a regular user through the app itself — there is no
 public way to create an admin account, by design (see Architecture below).
@@ -47,7 +49,7 @@ docker compose up -d postgres
 # 2. Backend
 cd apps/backend
 npm install
-cp .env.example .env   # DATABASE_URL + JWT_SECRET
+cp .env.example .env   # DATABASE_URL + JWT_SECRET + ADMIN_PASSWORD
 npx prisma migrate deploy
 npm run build && npm run prisma:seed
 npm run start:dev

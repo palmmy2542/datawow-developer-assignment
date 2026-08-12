@@ -26,6 +26,7 @@ services:
     environment:
       DATABASE_URL: postgresql://app:app@postgres:5432/concert_tickets?schema=public
       JWT_SECRET: dev-secret-change-me
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in a .env file next to docker-compose.yml (see .env.example)}
     ports:
       - "3001:3001"
 

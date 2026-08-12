@@ -5,9 +5,17 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { Role } from '../generated/prisma/enums.js';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'Admin123!';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 async function main() {
+  // No fallback: a hardcoded default here would be a known admin password in
+  // every deployment that forgets to set this env var.
+  if (!ADMIN_PASSWORD) {
+    throw new Error(
+      'ADMIN_PASSWORD environment variable is required to seed the admin account',
+    );
+  }
+
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
   });
