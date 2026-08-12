@@ -26,6 +26,11 @@ export class ConcertsController {
     return this.concertsService.findAll();
   }
 
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.concertsService.findOne(id);
+  }
+
   @Post()
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)

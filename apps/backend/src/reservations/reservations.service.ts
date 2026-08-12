@@ -6,19 +6,21 @@ import {
 } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import { Prisma } from '../generated/prisma/client.js';
 
 @Injectable()
 export class ReservationsService {
   constructor(
     private prisma: PrismaService,
+    private readonly cache: RedisService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(ReservationsService.name);
   }
 
   async create(userId: string, concertId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const reservation = await this.prisma.$transaction(async (tx) => {
       const concert = await tx.concert.findUnique({ where: { id: concertId } });
       if (!concert) {
         this.logger.warn(
@@ -63,10 +65,13 @@ export class ReservationsService {
         throw e;
       }
     });
+    await this.cache.invalidateConcert(concertId);
+    return reservation;
   }
 
   async cancel(userId: string, reservationId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    let concertId: string | undefined;
+    await this.prisma.$transaction(async (tx) => {
       const reservation = await tx.reservation.findUnique({
         where: { id: reservationId },
       });
@@ -84,6 +89,7 @@ export class ReservationsService {
         );
         throw new ForbiddenException('Not your reservation');
       }
+      concertId = reservation.concertId;
 
       // Atomic conditional UPDATE (mirrors the seat-increment guard in
       // `create`): two concurrent cancels for the same reservation must not
@@ -109,6 +115,12 @@ export class ReservationsService {
         'reservation.cancelled',
       );
     });
+    // Only invalidate after the transaction committed. `concertId` stays
+    // undefined if the cancel threw (not found / forbidden / already
+    // cancelled), in which case nothing changed and there is nothing to bust.
+    if (concertId !== undefined) {
+      await this.cache.invalidateConcert(concertId);
+    }
   }
 
   findMine(userId: string) {
