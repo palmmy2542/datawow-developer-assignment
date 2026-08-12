@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fbfbfb;
+  --foreground: #000000;
+  --surface: #ffffff;
+  --border: #c2c2c2;
+  --border-strong: #5c5c5c;
+  --border-soft: #e7e7e7;
+  --placeholder: #c2c2c2;
+
+  --brand: #0070a4;
+  --accent: #1692ec;
+  --success: #00a58b;
+  --danger: #e84e4e;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-soft: var(--border-soft);
+  --color-brand: var(--brand);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-roboto);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/*
+ * Hand-written custom CSS components (not Tailwind utilities): buttons with a
+ * real hover/active/disabled interaction model, a card shell, and a toast —
+ * kept as plain CSS classes so behavior isn't scattered across long utility
+ * strings on every element that needs it. Wrapped in Tailwind's "components"
+ * layer so a utility class (e.g. bg-brand on a .card) still wins over these
+ * defaults — unlayered CSS otherwise beats layered utilities regardless of
+ * source order.
+ */
+@layer components {
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 100ms ease,
+    opacity 150ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+
+.btn--primary {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background-color: #1479c4;
+}
+
+.btn--brand {
+  background-color: var(--brand);
+  color: #ffffff;
+}
+
+.btn--brand:hover:not(:disabled) {
+  background-color: #005a84;
+}
+
+.btn--inverse {
+  background-color: #ffffff;
+  color: var(--brand);
+}
+
+.btn--inverse:hover:not(:disabled) {
+  background-color: #eef7fb;
+}
+
+.btn--ghost {
+  background-color: transparent;
+  border-color: var(--border);
+  color: var(--foreground);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.btn--danger {
+  background-color: var(--danger);
+  color: #ffffff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background-color: #d43c3c;
+}
+
+.btn--danger-outline {
+  background-color: transparent;
+  border-color: var(--border);
+  color: #262626;
+}
+
+.btn--danger-outline:hover:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.card {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.toast {
+  min-width: 16rem;
+  max-width: 24rem;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: #ffffff;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  animation: toast-in 200ms ease-out;
+}
+
+.toast--error {
+  background-color: var(--danger);
+}
+
+.toast--success {
+  background-color: var(--success);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+} /* end @layer components */
