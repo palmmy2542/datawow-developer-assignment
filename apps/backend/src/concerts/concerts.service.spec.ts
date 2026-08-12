@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 import { ConcertsService } from './concerts.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../generated/prisma/client.js';
 
 describe('ConcertsService', () => {
   let service: ConcertsService;
@@ -63,5 +64,20 @@ describe('ConcertsService', () => {
 
     await expect(service.remove('missing')).rejects.toThrow(NotFoundException);
     expect(prisma.concert.delete).not.toHaveBeenCalled();
+  });
+
+  it('throws BadRequestException when the concert still has reservations (FK violation)', async () => {
+    prisma.concert.findUnique.mockResolvedValue({ id: '1' });
+    prisma.concert.delete.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError(
+        'Foreign key constraint failed',
+        {
+          code: 'P2003',
+          clientVersion: '7.9.1',
+        },
+      ),
+    );
+
+    await expect(service.remove('1')).rejects.toThrow(BadRequestException);
   });
 });

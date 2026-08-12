@@ -18,7 +18,9 @@ async function runBatched<T, R>(
   const results: R[] = [];
   for (let start = 0; start < items.length; start += batchSize) {
     const batch = items.slice(start, start + batchSize);
-    results.push(...(await Promise.all(batch.map((item, i) => fn(item, start + i)))));
+    results.push(
+      ...(await Promise.all(batch.map((item, i) => fn(item, start + i)))),
+    );
   }
   return results;
 }
@@ -132,4 +134,51 @@ describe('Reservations concurrency (e2e, real Postgres)', () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(400);
   });
+
+  it('never double-frees a seat under concurrent cancel attempts on the same reservation', async () => {
+    const concert = await prisma.concert.create({
+      data: {
+        name: `Cancel Race Test ${runId}`,
+        description: 'e2e double-cancel check',
+        totalSeats: 5,
+      },
+    });
+    const email = `e2e-cancel-race-${runId}@test.com`;
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email, password: 'password123' });
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password: 'password123' });
+    const token = login.body.accessToken;
+
+    const reserved = await request(app.getHttpServer())
+      .post('/reservations')
+      .set('authorization', `Bearer ${token}`)
+      .send({ concertId: concert.id });
+    const reservationId = reserved.body.id as string;
+
+    // 50 concurrent DELETEs against the same reservation — only one may
+    // actually free the seat; the rest must see it as already cancelled.
+    const CONCURRENT_CANCELS = 50;
+    const responses = await runBatched(
+      Array.from({ length: CONCURRENT_CANCELS }, (_, i) => i),
+      CONCURRENT_CANCELS,
+      () =>
+        request(app.getHttpServer())
+          .delete(`/reservations/${reservationId}`)
+          .set('authorization', `Bearer ${token}`),
+    );
+
+    const succeeded = responses.filter((r) => r.status === 204).length;
+    const rejected = responses.filter((r) => r.status === 400).length;
+
+    expect(succeeded).toBe(1);
+    expect(rejected).toBe(CONCURRENT_CANCELS - 1);
+
+    const finalConcert = await prisma.concert.findUniqueOrThrow({
+      where: { id: concert.id },
+    });
+    expect(finalConcert.reservedSeats).toBe(0);
+  }, 30000);
 });

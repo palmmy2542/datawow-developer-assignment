@@ -16,7 +16,6 @@ describe('ReservationsService', () => {
     reservation: {
       findUnique: jest.fn(),
       create: jest.fn(),
-      update: jest.fn(),
     },
     $executeRaw: jest.fn(),
   };
@@ -122,13 +121,10 @@ describe('ReservationsService', () => {
         concertId: 'c1',
         cancelledAt: null,
       });
+      tx.$executeRaw.mockResolvedValue(1);
 
       await service.cancel('u1', 'r1');
 
-      expect(tx.reservation.update).toHaveBeenCalledWith({
-        where: { id: 'r1' },
-        data: { cancelledAt: expect.any(Date) },
-      });
       expect(tx.concert.update).toHaveBeenCalledWith({
         where: { id: 'c1' },
         data: { reservedSeats: { decrement: 1 } },
@@ -141,6 +137,7 @@ describe('ReservationsService', () => {
       await expect(service.cancel('u1', 'missing')).rejects.toThrow(
         NotFoundException,
       );
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
     it("rejects cancelling another user's reservation", async () => {
@@ -154,19 +151,22 @@ describe('ReservationsService', () => {
       await expect(service.cancel('u1', 'r1')).rejects.toThrow(
         ForbiddenException,
       );
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
-    it('rejects cancelling an already-cancelled reservation', async () => {
+    it('rejects cancelling an already-cancelled reservation (atomic UPDATE affects 0 rows)', async () => {
       tx.reservation.findUnique.mockResolvedValue({
         id: 'r1',
         userId: 'u1',
         concertId: 'c1',
         cancelledAt: new Date(),
       });
+      tx.$executeRaw.mockResolvedValue(0);
 
       await expect(service.cancel('u1', 'r1')).rejects.toThrow(
         BadRequestException,
       );
+      expect(tx.concert.update).not.toHaveBeenCalled();
     });
   });
 });

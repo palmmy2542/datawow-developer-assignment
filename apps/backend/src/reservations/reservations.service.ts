@@ -84,7 +84,15 @@ export class ReservationsService {
         );
         throw new ForbiddenException('Not your reservation');
       }
-      if (reservation.cancelledAt) {
+
+      // Atomic conditional UPDATE (mirrors the seat-increment guard in
+      // `create`): two concurrent cancels for the same reservation must not
+      // both pass, or the seat below gets decremented twice for one cancellation.
+      const cancelled = await tx.$executeRaw`
+        UPDATE "Reservation" SET "cancelledAt" = now()
+        WHERE id = ${reservationId} AND "cancelledAt" IS NULL
+      `;
+      if (cancelled === 0) {
         this.logger.warn(
           { userId, reservationId },
           'reservation.cancel.alreadyCancelled',
@@ -92,10 +100,6 @@ export class ReservationsService {
         throw new BadRequestException('Reservation already cancelled');
       }
 
-      await tx.reservation.update({
-        where: { id: reservationId },
-        data: { cancelledAt: new Date() },
-      });
       await tx.concert.update({
         where: { id: reservation.concertId },
         data: { reservedSeats: { decrement: 1 } },
