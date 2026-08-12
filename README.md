@@ -206,10 +206,6 @@ that's the actual property under test.)
   a user's active/cancelled state is already visible per-concert on
   `/concerts` (Reserve vs. Cancel button). Revisit if a full history view is
   wanted later.
-- **Deleting a concert with existing reservations** hits the `Reservation`
-  foreign key's `ON DELETE RESTRICT` and surfaces as a raw `500`, not a clean
-  `4xx` — the frontend shows a generic "could not delete" toast in that case
-  rather than a specific message.
 
 ## Bonus: theory questions
 
