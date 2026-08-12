@@ -1,5 +1,13 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
+// A 401 means the JWT is no longer valid (expired, rotated, etc.). The auth
+// layer registers a handler here so any request — without each caller having
+// to check — can clear the stale session and bounce the user back to login.
+let unauthorizedHandler: (() => void) | null = null;
+export function registerUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -26,6 +34,10 @@ async function request<T>(
   const data = await res.json().catch(() => null);
 
   if (!res.ok) {
+    // A 401 invalidates the session centrally: clear the token so the app no
+    // longer appears logged in, then surface the error as usual. The auth
+    // layer's handler is responsible for the redirect (via useRequireAuth).
+    if (res.status === 401) unauthorizedHandler?.();
     const message = Array.isArray(data?.message)
       ? data.message.join(", ")
       : (data?.message ?? "Something went wrong");

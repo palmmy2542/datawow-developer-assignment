@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, type Role } from "./api";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { api, registerUnauthorizedHandler, type Role } from "./api";
 
 interface Session {
   token: string;
@@ -59,10 +59,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await login(email, password);
   };
 
-  const logout = () => {
+  // Stable so the api layer can register it once as the global 401 handler.
+  // It closes over only setSession (stable) and localStorage (global), so an
+  // empty dep list is correct.
+  const logout = useCallback(() => {
     localStorage.removeItem("token");
     setSession(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    registerUnauthorizedHandler(logout);
+    return () => registerUnauthorizedHandler(null);
+  }, [logout]);
 
   return (
     <AuthContext.Provider value={{ session, loading, login, register, logout }}>
