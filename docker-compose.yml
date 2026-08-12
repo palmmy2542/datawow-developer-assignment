@@ -39,7 +39,7 @@ services:
     environment:
       DATABASE_URL: postgresql://app:app@postgres:5432/concert_tickets?schema=public
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: dev-secret-change-me
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in a .env file next to docker-compose.yml (see .env.example)}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in a .env file next to docker-compose.yml (see .env.example)}
     ports:
       - "3001:3001"

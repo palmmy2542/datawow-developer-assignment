@@ -14,9 +14,12 @@ Requires Docker and Docker Compose. From the repo root, set an admin password
 (there is no default — the backend refuses to seed without one):
 
 ```bash
-cp .env.example .env   # then edit .env and set ADMIN_PASSWORD
+cp .env.example .env   # then edit .env and set ADMIN_PASSWORD and JWT_SECRET
 docker compose up --build
 ```
+
+Both `ADMIN_PASSWORD` (seeds the admin account) and `JWT_SECRET` (signs auth
+tokens) are required — `docker compose up` refuses to start without them.
 
 This starts the stack. **Access the app through Nginx** (the local CDN
 simulation entry point):
