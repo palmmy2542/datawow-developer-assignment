@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { ConcertsModule } from './concerts/concerts.module';
+import { ReservationsModule } from './reservations/reservations.module';
 import { loggerConfig } from './common/logger.config';
 
 @Module({
@@ -13,6 +14,7 @@ import { loggerConfig } from './common/logger.config';
     PrismaModule,
     AuthModule,
     ConcertsModule,
+    ReservationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
