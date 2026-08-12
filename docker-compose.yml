@@ -47,13 +47,28 @@ services:
   frontend:
     build:
       context: ./apps/frontend
+      args:
+        NEXT_PUBLIC_API_URL: /api
     restart: unless-stopped
     depends_on:
       - backend
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:3001
+      NEXT_PUBLIC_API_URL: /api
+    expose:
+      - "3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
     ports:
-      - "3000:3000"
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx_cache:/var/cache/nginx/cdn
 
 volumes:
   postgres_data:
+  nginx_cache:
