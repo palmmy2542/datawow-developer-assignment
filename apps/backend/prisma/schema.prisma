@@ -1,0 +1,56 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(USER)
+  createdAt    DateTime      @default(now())
+  reservations Reservation[]
+}
+
+model Concert {
+  id            String        @id @default(uuid())
+  name          String
+  description   String
+  totalSeats    Int
+  reservedSeats Int           @default(0)
+  createdAt     DateTime      @default(now())
+  reservations  Reservation[]
+}
+
+model Reservation {
+  id          String    @id @default(uuid())
+  userId      String
+  concertId   String
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+
+  user    User    @relation(fields: [userId], references: [id])
+  concert Concert @relation(fields: [concertId], references: [id])
+
+  // "1 seat per user per concert" only applies while active (cancelledAt IS NULL);
+  // a cancelled reservation must not block re-reserving. Prisma can't express a
+  // partial unique index, so the real constraint is hand-added as raw SQL in the
+  // initial migration (see migration.sql) — this @@index is just for query speed.
+  @@index([concertId])
+  @@index([userId])
+}
