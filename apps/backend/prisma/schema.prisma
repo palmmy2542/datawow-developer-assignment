@@ -35,6 +35,8 @@ model Concert {
   reservedSeats Int           @default(0)
   createdAt     DateTime      @default(now())
   reservations  Reservation[]
+
+  @@index([createdAt])
 }
 
 model Reservation {
@@ -47,10 +49,6 @@ model Reservation {
   user    User    @relation(fields: [userId], references: [id])
   concert Concert @relation(fields: [concertId], references: [id])
 
-  // "1 seat per user per concert" only applies while active (cancelledAt IS NULL);
-  // a cancelled reservation must not block re-reserving. Prisma can't express a
-  // partial unique index, so the real constraint is hand-added as raw SQL in the
-  // initial migration (see migration.sql) — this @@index is just for query speed.
   @@index([concertId])
   @@index([userId])
 }

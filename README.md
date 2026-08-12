@@ -198,8 +198,8 @@ that's the actual property under test.)
 
 **Performance optimization for a read-heavy concert list.**
 `GET /concerts` is the hottest endpoint (every user hits it, admins write to
-it rarely) — indexes are already in place (`Reservation.concertId` /
-`Reservation.userId`), so the next lever is caching that specific response: a
+it rarely) — an index on `Concert.createdAt` already backs its `ORDER BY`, so
+the next lever is caching that specific response: a
 short-TTL cache (a few seconds, in Redis or even in-process) in front of
 `ConcertsService.findAll()`, invalidated on concert create/delete. Because
 seat counts change on every reservation, the TTL has to stay short enough
