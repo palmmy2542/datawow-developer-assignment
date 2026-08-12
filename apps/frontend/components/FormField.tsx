@@ -32,7 +32,11 @@ export function FormField({ label, error, id, icon: Icon, trailing, ...inputProp
         />
         {trailing && <span className="absolute right-3 text-border-strong">{trailing}</span>}
       </div>
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && (
+        <span role="alert" className="text-xs text-danger">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

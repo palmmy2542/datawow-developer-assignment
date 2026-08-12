@@ -13,6 +13,7 @@ export function Tabs({
         <button
           key={tab.key}
           type="button"
+          aria-pressed={active === tab.key}
           onClick={() => onChange(tab.key)}
           className={`-mb-px border-b-2 pb-2.5 text-base transition-colors ${
             active === tab.key
