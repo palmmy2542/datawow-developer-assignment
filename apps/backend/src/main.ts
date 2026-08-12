@@ -11,7 +11,15 @@ async function bootstrap() {
   // console logger.
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
-  app.enableCors();
+  // Restrict CORS to known origins rather than reflecting any Origin header.
+  // CORS_ORIGINS is comma-separated; unset falls back to the local dev origins
+  // (Next.js dev server + the Nginx entry point). Same-origin requests through
+  // Nginx never trigger CORS at all — this only governs direct cross-origin
+  // browser access to the backend port.
+  const corsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
+    : ['http://localhost:3000', 'http://localhost:8080'];
+  app.enableCors({ origin: corsOrigins });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // PinoLogger is transient-scoped (each injection site gets its own instance
   // for setContext), so it must be resolved rather than fetched with get().
