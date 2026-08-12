@@ -53,8 +53,9 @@ public way to create an admin account, by design (see Architecture below).
 ### Running without Docker
 
 ```bash
-# 1. Start Postgres only
+# 1. Start Postgres and Redis only
 docker compose up -d postgres
+docker compose up -d redis
 
 # 2. Backend
 cd apps/backend
@@ -270,7 +271,7 @@ logic:
    against the value committed by the prior transaction. The 11th transaction
    observes `reservedSeats = 10`, fails `10 < 10`, updates 0 rows, and the
    service returns 400. No `SELECT ... FOR UPDATE` or application-level lock is
-   needed — the conditional `UPDATE` *is* the lock. This is an instance of
+   needed — the conditional `UPDATE` _is_ the lock. This is an instance of
    optimistic concurrency done right: the guard and the mutation are one
    statement, so there's no read-modify-write window to race in.
 
@@ -281,7 +282,7 @@ logic:
    UNIQUE ("userId", "concertId") WHERE "cancelledAt" IS NULL
    ```
 
-   The `WHERE cancelledAt IS NULL` is essential: a *cancelled* reservation must
+   The `WHERE cancelledAt IS NULL` is essential: a _cancelled_ reservation must
    not block re-booking the same concert, so only active reservations are
    covered. If two concurrent requests for the same user+concert both pass the
    capacity UPDATE, the second INSERT hits this index and raises `P2002`; that
